@@ -2,8 +2,12 @@ import asyncio
 import aiohttp
 import http.server
 import threading
+import logging
 from config import TOKEN, RENDER_URL, PORT, KEEPALIVE_INTERVAL
 from bot import bot
+import discord
+
+logger = logging.getLogger(__name__)
 
 
 def start_http_server_sync(port: int):
@@ -52,11 +56,35 @@ async def self_ping():
 
 
 async def main():
-    async with bot:
-        # Start the keepalive task inside the bot's async context so it is
-        # properly cancelled when the bot shuts down.
-        bot.loop.create_task(self_ping())
-        await bot.start(TOKEN)
+    max_retries = 5
+    retry_count = 0
+    base_wait = 5  # Start with 5 seconds
+    
+    while retry_count < max_retries:
+        try:
+            async with bot:
+                # Start the keepalive task inside the bot's async context so it is
+                # properly cancelled when the bot shuts down.
+                bot.loop.create_task(self_ping())
+                await bot.start(TOKEN)
+                # If we get here, the bot ran successfully
+                break
+        except discord.errors.HTTPException as e:
+            if "429" in str(e) or "rate limit" in str(e).lower():
+                # Rate limited - exponential backoff
+                retry_count += 1
+                wait_time = base_wait * (2 ** (retry_count - 1))
+                if retry_count >= max_retries:
+                    print(f"❌ Max retries ({max_retries}) exceeded. Giving up.")
+                    raise
+                print(f"⚠️  Rate limited! Retry {retry_count}/{max_retries} in {wait_time}s...")
+                await asyncio.sleep(wait_time)
+            else:
+                # Other HTTP error, don't retry
+                raise
+        except Exception as e:
+            print(f"❌ Unexpected error: {e}")
+            raise
 
 
 if __name__ == "__main__":
