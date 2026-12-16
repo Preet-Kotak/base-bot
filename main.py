@@ -6,6 +6,7 @@ import logging
 from config import TOKEN, RENDER_URL, PORT, KEEPALIVE_INTERVAL
 from bot import DiscordBot
 import discord
+import database
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,9 @@ async def main():
     base_wait = 5  # Start with 5 seconds
     
     while retry_count < max_retries:
+        # Reset the DB pool so a fresh connection is made on each attempt
+        database._pool = None
+
         # Create a fresh bot instance for each attempt so we get a fresh session
         bot = DiscordBot()
         
@@ -68,7 +72,6 @@ async def main():
             async with bot:
                 bot.loop.create_task(self_ping(bot))
                 await bot.start(TOKEN)
-            # If we get here, the bot ran successfully
             break
         except (discord.errors.HTTPException, RuntimeError) as e:
             error_str = str(e)
@@ -85,7 +88,6 @@ async def main():
                 print(f"⚠️  {reason.capitalize()}! Retry {retry_count}/{max_retries} in {wait_time}s...")
                 await asyncio.sleep(wait_time)
             else:
-                # Other error, don't retry
                 raise
         except Exception as e:
             print(f"❌ Unexpected error: {type(e).__name__}: {e}")
