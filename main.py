@@ -5,10 +5,7 @@ import threading
 import logging
 from config import TOKEN, RENDER_URL, PORT, KEEPALIVE_INTERVAL
 from bot import DiscordBot
-import discord
 import database
-
-logger = logging.getLogger(__name__)
 
 
 def start_http_server_sync(port: int):
@@ -57,41 +54,13 @@ async def self_ping(bot):
 
 
 async def main():
-    max_retries = 5
-    retry_count = 0
-    base_wait = 5  # Start with 5 seconds
-    
-    while retry_count < max_retries:
-        # Reset the DB pool so a fresh connection is made on each attempt
-        database._pool = None
+    # Reset the DB pool so a fresh connection is made on startup
+    database._pool = None
+    bot = DiscordBot()
 
-        # Create a fresh bot instance for each attempt so we get a fresh session
-        bot = DiscordBot()
-        
-        try:
-            async with bot:
-                bot.loop.create_task(self_ping(bot))
-                await bot.start(TOKEN)
-            break
-        except (discord.errors.HTTPException, RuntimeError) as e:
-            error_str = str(e)
-            is_rate_limit = "429" in error_str or "rate limit" in error_str.lower()
-            is_session_closed = "Session is closed" in error_str
-            
-            if is_rate_limit or is_session_closed:
-                retry_count += 1
-                if retry_count >= max_retries:
-                    print(f"❌ Max retries ({max_retries}) exceeded. Giving up.")
-                    raise
-                wait_time = base_wait * (2 ** (retry_count - 1))
-                reason = "rate limited" if is_rate_limit else "session closed"
-                print(f"⚠️  {reason.capitalize()}! Retry {retry_count}/{max_retries} in {wait_time}s...")
-                await asyncio.sleep(wait_time)
-            else:
-                raise
-        except Exception as e:
-            print(f"❌ Unexpected error: {type(e).__name__}: {e}")
-            raise
+    async with bot:
+        bot.loop.create_task(self_ping(bot))
+        await bot.start(TOKEN)
 
 
 if __name__ == "__main__":
