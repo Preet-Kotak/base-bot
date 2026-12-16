@@ -63,27 +63,29 @@ async def main():
     while retry_count < max_retries:
         try:
             async with bot:
-                # Start the keepalive task inside the bot's async context so it is
-                # properly cancelled when the bot shuts down.
                 bot.loop.create_task(self_ping())
                 await bot.start(TOKEN)
-                # If we get here, the bot ran successfully
-                break
-        except discord.errors.HTTPException as e:
-            if "429" in str(e) or "rate limit" in str(e).lower():
-                # Rate limited - exponential backoff
+            # If we get here, the bot ran successfully
+            break
+        except (discord.errors.HTTPException, RuntimeError) as e:
+            error_str = str(e)
+            is_rate_limit = "429" in error_str or "rate limit" in error_str.lower()
+            is_session_closed = "Session is closed" in error_str
+            
+            if is_rate_limit or is_session_closed:
                 retry_count += 1
-                wait_time = base_wait * (2 ** (retry_count - 1))
                 if retry_count >= max_retries:
                     print(f"❌ Max retries ({max_retries}) exceeded. Giving up.")
                     raise
-                print(f"⚠️  Rate limited! Retry {retry_count}/{max_retries} in {wait_time}s...")
+                wait_time = base_wait * (2 ** (retry_count - 1))
+                reason = "rate limited" if is_rate_limit else "session closed"
+                print(f"⚠️  {reason.capitalize()}! Retry {retry_count}/{max_retries} in {wait_time}s...")
                 await asyncio.sleep(wait_time)
             else:
-                # Other HTTP error, don't retry
+                # Other error, don't retry
                 raise
         except Exception as e:
-            print(f"❌ Unexpected error: {e}")
+            print(f"❌ Unexpected error: {type(e).__name__}: {e}")
             raise
 
 
