@@ -4,7 +4,7 @@ import http.server
 import threading
 import logging
 from config import TOKEN, RENDER_URL, PORT, KEEPALIVE_INTERVAL
-from bot import bot
+from bot import DiscordBot
 import discord
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ def start_http_server_sync(port: int):
     print(f"[HTTP] Server started on port {port}")
 
 
-async def self_ping():
+async def self_ping(bot):
     """Keep the Render dyno alive by pinging /health every KEEPALIVE_INTERVAL seconds.
     Waits for the bot to be fully ready before the first ping, then waits one full
     interval before pinging again — so startup never triggers a Cloudflare hit.
@@ -61,9 +61,12 @@ async def main():
     base_wait = 5  # Start with 5 seconds
     
     while retry_count < max_retries:
+        # Create a fresh bot instance for each attempt so we get a fresh session
+        bot = DiscordBot()
+        
         try:
             async with bot:
-                bot.loop.create_task(self_ping())
+                bot.loop.create_task(self_ping(bot))
                 await bot.start(TOKEN)
             # If we get here, the bot ran successfully
             break
